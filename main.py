@@ -6,6 +6,7 @@ PyInstaller (see ``main.spec`` / ``build.bat``). Place the resulting
 """
 from __future__ import annotations
 
+import os
 import sys
 import traceback
 
@@ -28,6 +29,13 @@ def _fatal(title: str, message: str, details: str = "") -> None:
 
 
 def main() -> int:
+    # PyInstaller's windowed build may have no standard streams.
+    # CustomTkinter can write a warning directly to stderr during import.
+    if sys.stdout is None:
+        sys.stdout = open(os.devnull, "w", encoding="utf-8")
+    if sys.stderr is None:
+        sys.stderr = open(os.devnull, "w", encoding="utf-8")
+
     if sys.version_info < MIN_PYTHON:
         _fatal(
             "Python too old",
