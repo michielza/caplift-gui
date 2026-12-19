@@ -167,6 +167,18 @@ class SupplementalListingTests(unittest.TestCase):
             with self.assertRaises(CliCommandError):
                 runner.lms_listing()
 
+    def test_failed_supplement_preserves_successful_registry_with_warning(self) -> None:
+        registry = {
+            "availableModels": [{"modelKey": "example-model"}],
+            "wrappedModels": [{"wrapperModelId": "local/wrapped", "modelKey": "source"}],
+        }
+        runner = stub_runner(make_result(0, stdout=json.dumps(registry)))
+        with unittest.mock.patch.object(runner, "lms_listing", side_effect=CliError("lms unavailable")):
+            view = runner.list_registry()
+        self.assertEqual(view.available[0].model_key, "example-model")
+        self.assertEqual(view.wrapped[0].wrapper_model_id, "local/wrapped")
+        self.assertIn("Quantized model listing unavailable", view.supplement_warning)
+
 
 if __name__ == "__main__":
     unittest.main()

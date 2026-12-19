@@ -5,7 +5,7 @@ import json
 import os
 import subprocess
 import time
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from pathlib import Path
 from typing import Any, List, Optional, Sequence
 
@@ -215,7 +215,19 @@ class CliRunner:
                 "understandable registry JSON.")
 
         if include_available:
-            return merge_quantized_models(registry, self.lms_listing())
+            try:
+                entries = self.lms_listing()
+            except CliError:
+                # The primary listing succeeded. Keep it usable, with an
+                # explicit warning that the quantized supplement is missing.
+                return replace(
+                    registry,
+                    supplement_warning=(
+                        "Quantized model listing unavailable. Check the lms path "
+                        "in Settings and refresh to retry."
+                    ),
+                )
+            return merge_quantized_models(registry, entries)
         return registry
 
     def lms_listing(self) -> List[dict]:

@@ -165,6 +165,7 @@ class RegistryView:
 
     available: tuple[AvailableModel, ...] = ()
     wrapped: tuple[WrappedModel, ...] = ()
+    supplement_warning: Optional[str] = None
 
     @property
     def available_count(self) -> int:
