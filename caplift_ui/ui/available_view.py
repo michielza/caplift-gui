@@ -140,6 +140,7 @@ class AvailableView(ctk.CTkFrame):
         self._by_key: Dict[str, AvailableModel] = {}
         self._wrapped_rows: Dict[str, WrappedModel] = {}
         self._wrapped_count = 0
+        self._supplement_warning: Optional[str] = None
         self._show_wrapped = False
         self._selected: Optional[AvailableModel] = None
         self._selected_is_wrapped = False
@@ -478,8 +479,10 @@ class AvailableView(ctk.CTkFrame):
             self.app.on_registry_loaded(registry)
             self.app.log(
                 f"Loaded {registry.available_count} available and {registry.wrapped_count} wrapped model(s).",
-                "ok",
+                "warn" if registry.supplement_warning else "ok",
             )
+            if registry.supplement_warning:
+                self.app.log(registry.supplement_warning, "warn")
 
         def failed(exc):
             self.refresh_button.configure(state="normal", text="Refresh")
@@ -499,6 +502,7 @@ class AvailableView(ctk.CTkFrame):
             f"{WRAPPED_ROW_PREFIX}{item.wrapper_model_id}": item for item in registry.wrapped
         }
         self._wrapped_count = registry.wrapped_count
+        self._supplement_warning = registry.supplement_warning
         self._selected = None
         self._selected_is_wrapped = False
         self._last_preview = None
@@ -519,7 +523,9 @@ class AvailableView(ctk.CTkFrame):
         """Summary line under the title, kept truthful about the toggle state."""
         total = len(self._models)
         missing = sum(1 for model in self._models if not model.has_base_template)
-        if total == 0:
+        if self._supplement_warning:
+            message = f"{total} model(s) listed · {self._supplement_warning}"
+        elif total == 0:
             message = "Nothing to wrap: no unwrapped LLMs are installed."
         else:
             message = f"{total} model(s) without a wrapper"
@@ -528,7 +534,10 @@ class AvailableView(ctk.CTkFrame):
         if self._wrapped_count:
             state = "shown below" if self._show_wrapped else "hidden"
             message += f" · {self._wrapped_count} already wrapped, {state}"
-        self.count_label.configure(text=message, text_color=COLORS["text_muted"])
+        self.count_label.configure(
+            text=message,
+            text_color=COLORS["warn"] if self._supplement_warning else COLORS["text_muted"],
+        )
 
     def _render_rows(self) -> None:
         rows = build_rows(
@@ -539,10 +548,15 @@ class AvailableView(ctk.CTkFrame):
         )
         self.table.set_rows(rows)
         if self._filter_text:
+            message = f"Showing {len(rows)} of {len(self._models) + self._wrapped_count} model(s)."
+            if self._supplement_warning:
+                message += f" · {self._supplement_warning}"
             self.count_label.configure(
-                text=f"Showing {len(rows)} of {len(self._models) + self._wrapped_count} model(s).",
-                text_color=COLORS["text_muted"],
+                text=message,
+                text_color=COLORS["warn"] if self._supplement_warning else COLORS["text_muted"],
             )
+        else:
+            self._render_summary()
 
     def _on_filter_changed(self, _event=None) -> None:
         self._filter_text = self.search_entry.get()

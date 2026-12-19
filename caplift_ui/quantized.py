@@ -74,4 +74,4 @@ def merge_quantized_models(
         seen_paths.add(path)
         reserved_ids.add(candidate.casefold())
 
-    return RegistryView(available=registry.available + tuple(added), wrapped=registry.wrapped)
+    return replace(registry, available=registry.available + tuple(added))
