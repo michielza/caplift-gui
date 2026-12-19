@@ -1,6 +1,7 @@
 """Available-models view: browse models, create wrappers, and re-wrap existing ones."""
 from __future__ import annotations
 
+import re
 from pathlib import Path
 from typing import Dict, List, Optional, Sequence, Tuple
 
@@ -63,7 +64,11 @@ def hf_repo_for_wrap(base_template: str, hf_field: str) -> Optional[str]:
     """
     if not (base_template or "").strip():
         return None
-    return (hf_field or "").strip() or None
+    value = (hf_field or "").strip()
+    repo_url = re.fullmatch(r"https://huggingface\.co/([^/?#]+/[^/?#]+)/?", value, re.IGNORECASE)
+    if repo_url:
+        return repo_url.group(1)
+    return value or None
 
 
 def build_rows(
@@ -330,9 +335,9 @@ class AvailableView(ctk.CTkFrame):
             panel,
             label="Hugging Face repo (--hf-repo, optional)",
             hint=(
-                "Recorded as the wrapper's source in the generated files. Pre-filled from the "
-                "installed file path. Sent only when a base template is set, because the CLI "
-                "also uses this to choose one."
+                "Pre-filled from the installed file path, which can retain an old repository "
+                "name. Enter the current owner/repo or paste its Hugging Face URL. "
+                "Clear to skip metadata. Sent only when a base template is set."
             ),
             placeholder="owner/repo",
             hint_wraplength=340,

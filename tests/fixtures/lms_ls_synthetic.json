@@ -1,0 +1,36 @@
+[
+  {
+    "type": "llm",
+    "modelKey": "gemma4-12b-qat-example@q4_k_m",
+    "displayName": "Gemma 4 12B QAT example (Q4_K_M)",
+    "publisher": "example",
+    "path": "example/Gemma4-12B-QAT-GGUF/Gemma4-12B-Q4_K_M.gguf",
+    "architecture": "gemma4",
+    "paramsString": "12B"
+  },
+  {
+    "type": "llm",
+    "modelKey": "gemma4-12b-qat-example@q8_0",
+    "displayName": "Gemma 4 12B QAT example (Q8_0)",
+    "publisher": "example",
+    "path": "example/Gemma4-12B-QAT-GGUF/Gemma4-12B-Q8_0.gguf",
+    "architecture": "gemma4",
+    "paramsString": "12B"
+  },
+  {
+    "type": "llm",
+    "modelKey": "llama-8b-example-a@q4_k_m",
+    "publisher": "example-a",
+    "path": "example-a/Llama-8B-GGUF/Llama-8B-Q4_K_M.gguf",
+    "architecture": "llama",
+    "paramsString": "8B"
+  },
+  {
+    "type": "llm",
+    "modelKey": "llama-8b-example-b@q4_k_m",
+    "publisher": "example-b",
+    "path": "example-b/Llama-8B-GGUF/Llama-8B-Q4_K_M.gguf",
+    "architecture": "llama",
+    "paramsString": "8B"
+  }
+]

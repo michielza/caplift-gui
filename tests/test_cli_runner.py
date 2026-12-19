@@ -41,6 +41,7 @@ def stub_runner(result: CliResult) -> CliRunner:
     """A runner whose transport is a canned CliResult — no subprocess."""
     runner = CliRunner(cli_path=FAKE_CLI)
     runner.run = lambda args, timeout=None: result  # type: ignore[method-assign]
+    runner.lms_listing = lambda: []  # type: ignore[method-assign]
     return runner
 
 
@@ -123,6 +124,48 @@ class RunTimeoutTests(unittest.TestCase):
                 runner.run(["list"])
         self.assertIn("did not finish within 10s", str(ctx.exception))
         self.assertNotIsInstance(ctx.exception, CliCommandError)
+
+
+class SupplementalListingTests(unittest.TestCase):
+    def test_list_registry_loads_tagged_models_with_configured_lms(self) -> None:
+        entry = {
+            "type": "llm",
+            "modelKey": "gemma4-12b-qat@q4_k_m",
+            "path": "example/gemma4-12b-qat/Gemma4-Q4_K_M.gguf",
+        }
+        runner = CliRunner(cli_path=FAKE_CLI, lms_path="custom-lms.exe")
+        results = [
+            subprocess.CompletedProcess([], 0, EMPTY_REGISTRY, ""),
+            subprocess.CompletedProcess([], 0, json.dumps([entry]), ""),
+        ]
+        with unittest.mock.patch.object(subprocess, "run", side_effect=results) as run:
+            view = runner.list_registry()
+        self.assertEqual(view.available[0].model_key, entry["modelKey"])
+        self.assertEqual(run.call_args_list[1].args[0], ["custom-lms.exe", "ls", "--json"])
+
+    def test_default_lms_path_used(self) -> None:
+        runner = CliRunner(cli_path=FAKE_CLI)
+        with unittest.mock.patch.object(Path, "is_file", return_value=True):
+            with unittest.mock.patch.object(runner, "_run_command") as run:
+                run.return_value = make_result(0, stdout="[]")
+                self.assertEqual(runner.lms_listing(), [])
+        self.assertEqual(
+            run.call_args.args[0],
+            [str(Path.home() / ".lmstudio" / "bin" / "lms.exe"), "ls", "--json"],
+        )
+
+    def test_wrapped_only_does_not_call_lms(self) -> None:
+        runner = stub_runner(make_result(0, stdout=EMPTY_REGISTRY))
+        with unittest.mock.patch.object(runner, "lms_listing") as lms:
+            self.assertEqual(runner.list_tracked().wrapped_count, 0)
+        lms.assert_not_called()
+
+    def test_failed_lms_listing_is_not_reported_as_empty(self) -> None:
+        runner = CliRunner(cli_path=FAKE_CLI, lms_path="custom-lms.exe")
+        with unittest.mock.patch.object(runner, "_run_command") as run:
+            run.return_value = make_result(1, stderr="lms failure")
+            with self.assertRaises(CliCommandError):
+                runner.lms_listing()
 
 
 if __name__ == "__main__":

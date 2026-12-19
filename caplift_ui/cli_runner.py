@@ -1,12 +1,13 @@
 """Subprocess wrapper around ``lmstudio-caplift.exe``."""
 from __future__ import annotations
 
+import json
 import os
 import subprocess
 import time
 from dataclasses import dataclass, field
 from pathlib import Path
-from typing import List, Optional, Sequence
+from typing import Any, List, Optional, Sequence
 
 from .config import (
     AppConfig,
@@ -16,6 +17,7 @@ from .config import (
 )
 from .models import RegistryView
 from .parser import DryRunPreview, ParseError, parse_dry_run, parse_registry_json
+from .quantized import merge_quantized_models
 
 
 class CliError(RuntimeError):
@@ -110,6 +112,9 @@ class CliRunner:
         """Run one subcommand and capture its output."""
         command: List[str] = [str(self.cli_path), *args]
         limit = _sane_timeout(timeout if timeout is not None else self.timeout_seconds)
+        return self._run_command(command, limit, "lmstudio-caplift")
+
+    def _run_command(self, command: Sequence[str], limit: int, program: str) -> CliResult:
         started = time.monotonic()
         try:
             completed = subprocess.run(
@@ -124,11 +129,11 @@ class CliRunner:
             )
         except subprocess.TimeoutExpired as exc:
             raise CliTimeoutError(
-                f"lmstudio-caplift did not finish within {limit}s. "
+                f"{program} did not finish within {limit}s. "
                 "Increase the timeout in Settings if this is expected."
             ) from exc
         except OSError as exc:
-            raise CliError(f"Could not run {self.cli_path}: {exc}") from exc
+            raise CliError(f"Could not run {command[0]}: {exc}") from exc
 
         return CliResult(
             args=command,
@@ -200,7 +205,7 @@ class CliRunner:
                 "expected registry JSON.")
 
         try:
-            return parse_registry_json(text)
+            registry = parse_registry_json(text)
         except ParseError:
             # Fixed UI text, no interpolation. JSONDecodeError retains the
             # input in .doc, so echoing the exception risks leaking registry
@@ -208,6 +213,48 @@ class CliRunner:
             raise CliError(
                 "lmstudio-caplift exited successfully but its output was not "
                 "understandable registry JSON.")
+
+        if include_available:
+            return merge_quantized_models(registry, self.lms_listing())
+        return registry
+
+    def lms_listing(self) -> List[dict]:
+        """Run ``lms ls --json`` and return the raw model entries.
+
+        Supplements the caplift listing: CLI 0.2.0 filters out model keys that
+        carry an ``@quant`` suffix, so quantized downloads never appear there.
+        This returns the raw entries verbatim; interpretation and merging of
+        quantized keys belongs to the merge layer, not here.
+
+        Honor the configured executable, or use Caplift's default discovery:
+        LM Studio's bundled lms.exe followed by PATH.
+        """
+        bundled = Path.home() / ".lmstudio" / "bin" / "lms.exe"
+        executable = self.lms_path or (str(bundled) if bundled.is_file() else "lms")
+        command = [executable, "ls", "--json"]
+        result = self._run_command(command, _sane_timeout(self.timeout_seconds), "lms")
+        if not result.ok:
+            raise CliCommandError(result.combined_output or "lms ls failed", result)
+
+        text = result.stdout.strip()
+        if not text:
+            raise CliError(
+                "lms exited successfully but printed no output; "
+                "expected model listing JSON.")
+        try:
+            data = json.loads(text)
+        except ValueError:
+            # Fixed UI text, no interpolation: echoing the exception risks
+            # leaking model paths.
+            raise CliError(
+                "lms exited successfully but its output was not "
+                "understandable model listing JSON.") from None
+        entries = _unwrap_lms_listing(data)
+        if entries is None:
+            raise CliError(
+                "lms exited successfully but its output was not "
+                "understandable model listing JSON.")
+        return entries
 
     def list_tracked(self) -> RegistryView:
         """Run ``list --json`` without ``--all`` (no LM Studio required)."""
@@ -258,6 +305,23 @@ class CliRunner:
             # Nothing parsed: surface the raw text rather than an empty dialog.
             preview = DryRunPreview(raw_text=result.stdout, header=preview.header)
         return preview
+
+
+def _unwrap_lms_listing(data: Any) -> Optional[List[dict]]:
+    """Pull the model-entry list out of ``lms ls --json`` output.
+
+    The exact envelope shape is owned by ``lms``; observed output has either
+    been a bare array or an object wrapping one (``{"models": [...]}``). Keep
+    this tolerant and return ``None`` when nothing list-like is found, so the
+    caller reports a fixed message instead of echoing live data.
+    """
+    if isinstance(data, list):
+        return data if all(isinstance(entry, dict) for entry in data) else None
+    if isinstance(data, dict):
+        wrapped = data.get("models")
+        if isinstance(wrapped, list) and all(isinstance(e, dict) for e in wrapped):
+            return wrapped
+    return None
 
 
 def _sane_timeout(value: Optional[int]) -> int:

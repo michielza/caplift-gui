@@ -188,6 +188,15 @@ class ErrorMessageTests(unittest.TestCase):
         message = describe_cli_error("warning: something\nError: the real problem\nmore noise")
         self.assertEqual(message, "Error: the real problem")
 
+    def test_huggingface_metadata_failure_explains_repo_correction(self) -> None:
+        message = describe_cli_error(
+            "Error: failed to fetch Hugging Face metadata for example/old-GGUF\n"
+            "\nCaused by:\n    HTTP status client error (401 Unauthorized)"
+        )
+        self.assertIn("example/old-GGUF", message)
+        self.assertIn("current repository URL", message)
+        self.assertIn("clear it", message)
+
 
 class WrapperIdTests(unittest.TestCase):
     def test_three_part_key_uses_repo_segment(self) -> None:

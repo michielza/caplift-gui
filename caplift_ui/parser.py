@@ -300,6 +300,10 @@ _BASE_NOT_INSTALLED_RE = re.compile(
     r"base template (?P<template>\S+) is not installed at (?P<path>.+?)\s*$",
     re.IGNORECASE | re.MULTILINE,
 )
+_HF_METADATA_ERROR_RE = re.compile(
+    r"^\s*Error:\s*failed to fetch Hugging Face metadata for (?P<repo>[^\r\n]+)",
+    re.IGNORECASE | re.MULTILINE,
+)
 _LMS_UNAVAILABLE_HINTS = (
     "no running lm studio",
     "failed to start or connect",
@@ -319,6 +323,16 @@ def describe_cli_error(stderr: str, stdout: str = "") -> str:
             "LM Studio is not running and no installation could be reached, so the "
             "installed-model list is unavailable. Start LM Studio (or the `lms` "
             "service) and refresh."
+        )
+
+    match = _HF_METADATA_ERROR_RE.search(combined)
+    if match:
+        repo = match.group("repo").strip()
+        return (
+            f"Could not fetch Hugging Face metadata for {repo}. The installed folder "
+            "may still have an old repository name. Correct the Hugging Face repo "
+            "field using the current repository URL or owner/repo, or clear it to "
+            "wrap without Hugging Face metadata."
         )
 
     match = _MISSING_BASE_RE.search(combined)
