@@ -44,6 +44,12 @@ def derive_wrapper_id(model_key: str) -> str:
     convention: lowercase, with dots turned into dashes — ``granite-4.2-30b``
     becomes ``local/granite-4-2-30b``.
     """
+    if "@" in model_key:
+        # The CLI discards quantization suffixes from its default id.
+        # Retain the whole key for these variants so Q4 and Q8 stay distinct.
+        stem = re.sub(r"[^a-z0-9]+", "-", model_key.lower()).strip("-")
+        return f"local/{stem}"
+
     parts = [segment for segment in model_key.split("/") if segment]
     if len(parts) >= 3:
         stem = parts[-2]  # owner/repo/quant.gguf -> repo

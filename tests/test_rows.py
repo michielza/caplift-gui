@@ -177,6 +177,12 @@ class HfRepoForWrapTests(unittest.TestCase):
     def test_surrounding_whitespace_is_trimmed(self) -> None:
         self.assertEqual(hf_repo_for_wrap("qwen/qwen3.8-27b", " owner/repo "), "owner/repo")
 
+    def test_huggingface_repo_url_is_converted_to_repository_id(self) -> None:
+        self.assertEqual(
+            hf_repo_for_wrap("google/gemma-4-12b-qat", "https://huggingface.co/owner/repo/"),
+            "owner/repo",
+        )
+
 
 if __name__ == "__main__":
     unittest.main()

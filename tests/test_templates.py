@@ -23,6 +23,7 @@ from caplift_ui.templates import (
     check_template,
     find_installed_templates,
     looks_like_model_id,
+    suggest_gemma4_template,
 )
 
 
@@ -182,6 +183,61 @@ class HubDirResolutionTests(unittest.TestCase):
         # Passing --hub-models-dir means the CLI uses exactly that, so the UI
         # must not fall back to a default that the CLI will never look at.
         self.assertIsNone(resolve_hub_models_dir(r"Z:\definitely\missing"))
+
+
+class Gemma4TemplateSuggestionTests(unittest.TestCase):
+    # Synthetic keys using the quantization suffix reported by LM Studio.
+    KEYS = {
+        "gemma4-12b-qat-example@q4_k_m": "google/gemma-4-12b-qat",
+        "gemma4-26b-a4b-qat-example@q4_k_m": "google/gemma-4-26b-a4b",
+        "gemma4-31b-qat-example@q4_k_m": "google/gemma-4-31b",
+    }
+
+    def test_quantized_keys_map_to_their_templates(self) -> None:
+        for key, expected in self.KEYS.items():
+            self.assertEqual(suggest_gemma4_template(key), expected, key)
+
+    def test_accepts_a_model_object_or_raw_lms_entry(self) -> None:
+        from caplift_ui.models import AvailableModel
+
+        model = AvailableModel(
+            model_key="gemma4-26b-a4b-qat-example@q4_k_m",
+            path="example/Gemma4-26B-A4B-QAT-GGUF/Gemma4-26B-A4B-Q4_K_M.gguf",
+        )
+        self.assertEqual(suggest_gemma4_template(model), "google/gemma-4-26b-a4b")
+
+        raw = {
+            "modelKey": "gemma4-31b-qat-example@q4_k_m",
+            "displayName": "Gemma4 31B QAT Example",
+        }
+        self.assertEqual(suggest_gemma4_template(raw), "google/gemma-4-31b")
+
+    def test_hyphenated_and_spaced_spellings_work(self) -> None:
+        self.assertEqual(
+            suggest_gemma4_template("Gemma-4-12B-QAT-Uncensored-Q4_K_M.gguf"),
+            "google/gemma-4-12b-qat",
+        )
+        self.assertEqual(
+            suggest_gemma4_template("Gemma 4 31B QAT"),
+            "google/gemma-4-31b",
+        )
+
+    def test_unrelated_and_other_gemma4_sizes_return_none(self) -> None:
+        for value in (
+            "qwen3.8-27b-example",
+            "gemma-3-27b-it",
+            "gemma-4-e2b-it",
+            "gemma-4-e4b-it",
+            "gemma40-12b",
+            "gemma-3-12b-qat-version-4",
+            "gemma4-12b-it",
+            "gemma4-26b-it",  # 26B without the A4B marker is not a known template
+            "",
+        ):
+            self.assertIsNone(suggest_gemma4_template(value), value)
+
+    def test_none_for_missing_model(self) -> None:
+        self.assertIsNone(suggest_gemma4_template(None))
 
 
 if __name__ == "__main__":

@@ -11,9 +11,10 @@ rather than surfacing as a one-line error after a subprocess round trip.
 """
 from __future__ import annotations
 
+import re
 from dataclasses import dataclass
 from pathlib import Path
-from typing import List, Optional
+from typing import Any, List, Mapping, Optional, Set
 
 MANIFEST_NAME = "manifest.json"
 MODEL_YAML_NAME = "model.yaml"
@@ -153,3 +154,55 @@ def check_template(hub_dir: Optional[Path], model_id: str) -> TemplateCheck:
         )
 
     return TemplateCheck(value, checked=True, found=True, hub_dir=hub_dir, path=path)
+
+
+# Gemma 4 sizes confirmed against the installed Hub templates and LM Studio's
+# listing. lmstudio-caplift 0.2.0 has no 12B entry in its own template catalog
+# (it mispicks gemma-4-e4b for 12B and omits the installed 12B QAT template), so
+# the UI suggests these ids itself for available rows the CLI never lists.
+GEMMA4_TEMPLATE_IDS = {
+    "12b": "google/gemma-4-12b-qat",
+    "26b-a4b": "google/gemma-4-26b-a4b",
+    "31b": "google/gemma-4-31b",
+}
+
+def _model_texts(model: Any) -> List[str]:
+    """Strings worth matching on, for a model object, raw entry or bare key."""
+    if isinstance(model, str):
+        return [model]
+    if isinstance(model, Mapping):
+        keys = ("modelKey", "model_key", "displayName", "display_name", "path", "modelPath")
+        texts = [model.get(key) for key in keys]
+    else:
+        texts = [
+            getattr(model, "model_key", None),
+            getattr(model, "display_name", None),
+            getattr(model, "path", None),
+        ]
+    return [text for text in texts if isinstance(text, str) and text.strip()]
+
+
+def _tokens(value: str) -> Set[str]:
+    return {part for part in re.split(r"[^a-z0-9]+", value.lower()) if part}
+
+
+def suggest_gemma4_template(model: Any) -> Optional[str]:
+    """Hub template id for a 12B / 26B-A4B / 31B Gemma 4 model, else None.
+
+    Also returns None for the other Gemma 4 sizes (E2B, E4B) and for anything
+    that is not Gemma 4. Availability is not checked here: the caller still
+    validates the returned id with :func:`check_template`, because the 26B and
+    31B templates may not be installed yet.
+    """
+    for text in _model_texts(model):
+        tokens = _tokens(text)
+        is_gemma4 = re.search(r"(?<![a-z0-9])gemma[-_. ]*4(?![a-z0-9])", text.lower())
+        if not is_gemma4:
+            continue
+        if "26b" in tokens and "a4b" in tokens:
+            return GEMMA4_TEMPLATE_IDS["26b-a4b"]
+        if "31b" in tokens:
+            return GEMMA4_TEMPLATE_IDS["31b"]
+        if "12b" in tokens and "qat" in tokens:
+            return GEMMA4_TEMPLATE_IDS["12b"]
+    return None
